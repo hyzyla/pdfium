@@ -1,32 +1,12 @@
 import { FPDFErrorCode } from "./constants.js";
 import { PDFiumDocument } from "./document.js";
-import { lengthBytesUTF8, stringToUTF8 } from "./emscripten.js";
+import { stringToCString } from "./utils.js";
 import type * as t from "./vendor/pdfium.js";
 
 const NO_OPTION_WARNING =
   "@hyzyla/pdfium: wasmUrl, wasmBinary is required for browser environment. \n\n" +
   "Please provide the wasm binary or URL to the init method. You can also use '@hyzyla/pdfium/browser/cdn' " +
   "or '@hyzyla/pdfium/inline' for quick setup, but it's not recommended for production use.";
-
-/**
- * Converts a JavaScript string to a null-terminated C string and returns
- * a pointer to the allocated memory.
- *
- * Remember to free the allocated memory using the `free` function after
- * you're done with the string.
- */
-function stringToCString(module: t.PDFium, str: string): number {
-  // Get the length of the UTF-8 string including the null terminator
-  const length = lengthBytesUTF8(str) + 1;
-
-  // Allocate memory for the string
-  const passwordPtr = module.wasmExports.malloc(length);
-
-  // Copy the string to the allocated memory
-  stringToUTF8(str, module.HEAPU8, passwordPtr, length);
-
-  return passwordPtr;
-}
 
 function isNode(): boolean {
   const { process } = globalThis as { process?: { versions?: { node?: string } } };

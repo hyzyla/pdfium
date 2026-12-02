@@ -4,6 +4,7 @@ export declare type PDFium = {
   _FPDF_GetLastError: () => number;
   _FPDF_DestroyLibrary: () => void;
   _FPDF_GetPageCount: (documentIdx: number) => number;
+  _FPDF_GetMetaText: (documentIdx: number, tag: number, buffer: number, length: number) => number;
   _FPDF_LoadPage: (documentIdx: number, pageIndex: number) => number;
   _FPDF_GetPageWidth: (page: number) => number;
   _FPDF_GetPageHeight: (page: number) => number;

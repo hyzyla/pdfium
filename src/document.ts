@@ -1,4 +1,5 @@
 import { PDFiumPage } from "./page.js";
+import { stringToCString } from "./utils.js";
 import type * as t from "./vendor/pdfium.js";
 
 export class PDFiumDocument {
@@ -89,6 +90,32 @@ export class PDFiumDocument {
     const pageCount = this.getPageCount();
     for (let i = 0; i < pageCount; i++) {
       yield this.getPage(i);
+    }
+  }
+
+  /**
+   * Get a metadata string from the document's Info dictionary, such as "Title",
+   * "Author", "Subject", "Keywords", "Creator" or "Producer".
+   * Returns null when the tag is absent or empty.
+   */
+  getMetaText(tag: string): string | null {
+    const tagPtr = stringToCString(this.module, tag);
+    try {
+      // The length in bytes of the UTF-16LE value, including its 2-byte terminator.
+      const byteLength = this.module._FPDF_GetMetaText(this.documentIdx, tagPtr, 0, 0);
+      if (byteLength <= 2) {
+        return null;
+      }
+      const bufferPtr = this.module.wasmExports.malloc(byteLength);
+      try {
+        this.module._FPDF_GetMetaText(this.documentIdx, tagPtr, bufferPtr, byteLength);
+        const buffer = new Uint8Array(this.module.HEAPU8.buffer, bufferPtr, byteLength - 2);
+        return new TextDecoder("utf-16le").decode(buffer);
+      } finally {
+        this.module.wasmExports.free(bufferPtr);
+      }
+    } finally {
+      this.module.wasmExports.free(tagPtr);
     }
   }
 
