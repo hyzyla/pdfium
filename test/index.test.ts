@@ -86,6 +86,21 @@ describe("PDFium", () => {
       });
     });
 
+    test("should read metadata from the Info dictionary", async () => {
+      await loadDocument("test_4_with_images.pdf", async (document) => {
+        expect(document.getMetaText("Title")).toBe("test_4_with_images");
+        expect(document.getMetaText("Producer")).toBe("macOS Version 14.5 (Build 23F79) Quartz PDFContext");
+        expect(document.getMetaText("Author")).toBeNull();
+      });
+    });
+
+    test("should decode UTF-16 metadata", async () => {
+      await loadDocument("test_7_with_form.pdf", async (document) => {
+        expect(document.getMetaText("Title")).toBe("PDF Form Example");
+        expect(document.getMetaText("Producer")).toBe("OpenOffice.org 3.4");
+      });
+    });
+
     test("should load document successfully even after a previous unrelated error", async () => {
       let doc1: PDFiumDocument | undefined;
       let doc2: PDFiumDocument | undefined;
