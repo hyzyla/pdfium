@@ -30,6 +30,7 @@ jobs:
             exit 1
           fi
       - run: npm ci && npm run build:prod
-      - run: npx playwright-core install --with-deps firefox webkit
+      - uses: ./.github/actions/install-playwright
+        timeout-minutes: 30
       - run: npm run check:package
       - run: npm publish --provenance

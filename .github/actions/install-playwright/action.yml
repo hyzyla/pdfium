@@ -1,0 +1,28 @@
+name: Install Playwright browsers
+description: Installs Firefox and WebKit with their system libraries, keeping the .deb packages in the Actions cache
+
+runs:
+  using: composite
+  steps:
+    - id: cache-key
+      shell: bash
+      run: |
+        prefix="playwright-apt-$ImageOS-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$(node -p 'require("playwright-core/package.json").version')" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: ${{ steps.cache-key.outputs.key }}
+        restore-keys: ${{ steps.cache-key.outputs.prefix }}
+    - shell: bash
+      run: |
+        # Ubuntu's mirror sometimes serves these at 100 kB/s, so reuse the packages earlier runs downloaded.
+        # apt checks each one against the signed package index before installing it.
+        mkdir -p ~/apt-archives
+        sudo find ~/apt-archives -name '*.deb' -exec cp -t /var/cache/apt/archives {} +
+        npx playwright-core install --with-deps firefox webkit
+        # Drop versions apt no longer offers, then hand the rest to the cache
+        sudo apt-get autoclean
+        rm -f ~/apt-archives/*.deb
+        find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t ~/apt-archives {} +
