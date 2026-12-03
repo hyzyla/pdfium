@@ -24,6 +24,7 @@ export type RPCRequest =
   | { id: number; type: "loadDocument"; bytes: Uint8Array; password?: string }
   | { id: number; type: "doc.getPageCount"; doc: Handle }
   | { id: number; type: "doc.getPage"; doc: Handle; pageIndex: number }
+  | { id: number; type: "doc.getMetaText"; doc: Handle; tag: string }
   | { id: number; type: "doc.destroy"; doc: Handle }
   | { id: number; type: "page.getText"; page: Handle }
   | { id: number; type: "page.getOriginalSize"; page: Handle }

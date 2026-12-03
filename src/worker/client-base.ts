@@ -124,6 +124,10 @@ export class PDFiumWorkerDocument {
     return new PDFiumWorkerPage(this.channel, result.page, result.pageIndex);
   }
 
+  getMetaText(tag: string): Promise<string | null> {
+    return this.channel.call<string | null>({ type: "doc.getMetaText", doc: this.handle, tag });
+  }
+
   async *pages(): AsyncGenerator<PDFiumWorkerPage> {
     const count = await this.getPageCount();
     for (let i = 0; i < count; i++) {
