@@ -102,6 +102,9 @@ export class WorkerDispatcher {
       case "page.getText": {
         return { value: this.getPage(req.page).getText(), transfer: [] };
       }
+      case "page.getTextChars": {
+        return { value: this.getPage(req.page).getTextChars(req.options), transfer: [] };
+      }
       case "page.getOriginalSize": {
         return { value: this.getPage(req.page).getOriginalSize() satisfies GetOriginalSizeResult, transfer: [] };
       }

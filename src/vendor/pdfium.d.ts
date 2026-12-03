@@ -37,6 +37,27 @@ export declare type PDFium = {
   _FPDFText_CountChars: (textPage: number) => number;
   _FPDFText_GetText: (textPage: number, startIndex: number, count: number, buffer: number) => number;
   _FPDFTextObj_GetText: (textObject: number, textPage: number, buffer: number, length: number) => number;
+  _FPDFText_GetUnicode: (textPage: number, index: number) => number;
+  _FPDFText_IsGenerated: (textPage: number, index: number) => number;
+  // Writes four doubles: left, right, bottom, top
+  _FPDFText_GetCharBox: (
+    textPage: number,
+    index: number,
+    left: number,
+    right: number,
+    bottom: number,
+    top: number,
+  ) => number;
+  // Writes an FS_RECTF: four floats, left, top, right, bottom
+  _FPDFText_GetLooseCharBox: (textPage: number, index: number, rect: number) => number;
+  _FPDFText_GetFontSize: (textPage: number, index: number) => number;
+  _FPDFText_GetFontInfo: (textPage: number, index: number, buffer: number, length: number, flags: number) => number;
+  _FPDFText_GetFontWeight: (textPage: number, index: number) => number;
+  _FPDFText_GetCharAngle: (textPage: number, index: number) => number;
+  _FPDFText_GetFillColor: (textPage: number, index: number, r: number, g: number, b: number, a: number) => number;
+  // Writes an FS_RECTF: four floats, left, top, right, bottom
+  _FPDF_GetPageBoundingBox: (page: number, rect: number) => number;
+  _FPDFPage_GetRotation: (page: number) => number;
 
   _FPDFBitmap_CreateEx: (width: number, height: number, format: number, ptr: number, stride: number) => number;
   _FPDFBitmap_FillRect: (

@@ -1,3 +1,4 @@
+import type { PDFiumTextChar, PDFiumTextCharOptions } from "../page.types.js";
 import type {
   GetOriginalSizeResult,
   GetPageResult,
@@ -83,6 +84,10 @@ export class PDFiumWorkerPage {
 
   getText(): Promise<string> {
     return this.channel.call<string>({ type: "page.getText", page: this.handle });
+  }
+
+  getTextChars(options: PDFiumTextCharOptions = {}): Promise<PDFiumTextChar[]> {
+    return this.channel.call<PDFiumTextChar[]>({ type: "page.getTextChars", page: this.handle, options });
   }
 
   getOriginalSize(): Promise<GetOriginalSizeResult> {

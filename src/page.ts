@@ -2,7 +2,14 @@ import { FPDFBitmap, FPDFRenderFlag } from "./constants.js";
 import { DEFAULT_PAGE_RENDER_OPTIONS } from "./default.options.js";
 import type { PDFiumDocument } from "./document.js";
 import { type PDFiumObject, PDFiumObjectBase } from "./objects.js";
-import type { PDFiumPageRender, PDFiumPageRenderOptionsValidated, PDFiumPageRenderParams } from "./page.types.js";
+import type {
+  PDFiumPageRender,
+  PDFiumPageRenderOptionsValidated,
+  PDFiumPageRenderParams,
+  PDFiumRect,
+  PDFiumTextChar,
+  PDFiumTextCharOptions,
+} from "./page.types.js";
 import type { PDFiumRenderFunction, PDFiumRenderOptions } from "./types.js";
 import { convertBitmapToImage } from "./utils.js";
 import type * as t from "./vendor/pdfium.js";
@@ -141,6 +148,175 @@ export class PDFiumPage {
     } finally {
       this.module._FPDFText_ClosePage(textPage);
     }
+  }
+
+  /**
+   * Get every character on the page with its position. Boxes are in points from the top-left corner
+   * of the page as `render()` draws it, so multiply them by the render scale to get bitmap pixels.
+   *
+   * The list includes the spaces and line breaks PDFium inserts between words and lines, marked as
+   * `generated`, so joining every `char` gives the same string as `getText()`. Pass options to add
+   * font and color fields. The first call loads the page's text data, which the page keeps until
+   * you close it.
+   */
+  getTextChars(options: PDFiumTextCharOptions = {}): PDFiumTextChar[] {
+    const textPage = this.loadTextPage();
+    const count = this.module._FPDFText_CountChars(textPage);
+    if (count <= 0) {
+      return [];
+    }
+
+    const rotation = this.module._FPDFPage_GetRotation(this.pageIdx);
+    const toDisplayRect = this.getDisplayTransform(rotation);
+
+    // Out-parameters: four doubles for the tight box, then four floats or uint32s
+    let scratchPtr = 0;
+    let fontNamePtr = 0;
+    let fontNameSize = 0;
+    try {
+      scratchPtr = this.module.wasmExports.malloc(48);
+      if (scratchPtr === 0) {
+        throw new Error("Failed to allocate memory for text characters");
+      }
+      const tightPtr = scratchPtr;
+      const smallPtr = scratchPtr + 32;
+      const fontNameDecoder = new TextDecoder();
+
+      const chars: PDFiumTextChar[] = [];
+      for (let index = 0; index < count; index++) {
+        const generated = this.module._FPDFText_IsGenerated(textPage, index) === 1;
+        const codePoint = this.module._FPDFText_GetUnicode(textPage, index);
+
+        this.module._FPDFText_GetCharBox(textPage, index, tightPtr, tightPtr + 8, tightPtr + 16, tightPtr + 24);
+        this.module._FPDFText_GetLooseCharBox(textPage, index, smallPtr);
+        // Read after the calls, since memory growth replaces the buffer
+        let view = new DataView(this.module.HEAPU8.buffer);
+        const box = toDisplayRect(
+          view.getFloat64(tightPtr, true),
+          view.getFloat64(tightPtr + 24, true),
+          view.getFloat64(tightPtr + 8, true),
+          view.getFloat64(tightPtr + 16, true),
+        );
+        const looseBox = toDisplayRect(
+          view.getFloat32(smallPtr, true),
+          view.getFloat32(smallPtr + 4, true),
+          view.getFloat32(smallPtr + 8, true),
+          view.getFloat32(smallPtr + 12, true),
+        );
+
+        const char: PDFiumTextChar = {
+          char: codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : "�",
+          box,
+          looseBox,
+          generated,
+        };
+
+        if (options.fontSize) {
+          char.fontSize = generated ? null : this.module._FPDFText_GetFontSize(textPage, index);
+        }
+        if (options.fontName) {
+          char.fontName = null;
+          if (!generated) {
+            // Returns the name's length in bytes, with the null terminator, and copies it only if it fits
+            const size = this.module._FPDFText_GetFontInfo(textPage, index, 0, 0, 0);
+            if (size > 1) {
+              if (size > fontNameSize) {
+                this.module.wasmExports.free(fontNamePtr);
+                fontNamePtr = this.module.wasmExports.malloc(size);
+                fontNameSize = fontNamePtr === 0 ? 0 : size;
+              }
+              if (fontNamePtr !== 0) {
+                this.module._FPDFText_GetFontInfo(textPage, index, fontNamePtr, size, 0);
+                char.fontName = fontNameDecoder.decode(this.module.HEAPU8.slice(fontNamePtr, fontNamePtr + size - 1));
+              }
+            }
+          }
+        }
+        if (options.fontWeight) {
+          const weight = generated ? -1 : this.module._FPDFText_GetFontWeight(textPage, index);
+          char.fontWeight = weight < 0 ? null : weight;
+        }
+        if (options.angle) {
+          const angle = generated ? -1 : this.module._FPDFText_GetCharAngle(textPage, index);
+          // PDFium measures clockwise in page space, so add the page's clockwise rotation
+          char.angle = angle < 0 ? null : (angle + (rotation * Math.PI) / 2) % (2 * Math.PI);
+        }
+        if (options.fillColor) {
+          char.fillColor = null;
+          if (
+            !generated &&
+            this.module._FPDFText_GetFillColor(textPage, index, smallPtr, smallPtr + 4, smallPtr + 8, smallPtr + 12)
+          ) {
+            view = new DataView(this.module.HEAPU8.buffer);
+            char.fillColor = {
+              r: view.getUint32(smallPtr, true),
+              g: view.getUint32(smallPtr + 4, true),
+              b: view.getUint32(smallPtr + 8, true),
+              a: view.getUint32(smallPtr + 12, true),
+            };
+          }
+        }
+
+        chars.push(char);
+      }
+      return chars;
+    } finally {
+      this.module.wasmExports.free(scratchPtr);
+      this.module.wasmExports.free(fontNamePtr);
+    }
+  }
+
+  /**
+   * Returns a function that turns a rectangle in PDF page space (origin at the bottom-left, before
+   * rotation) into the top-left coordinates of the page as rendered, the same way PDFium places the
+   * page when it renders: relative to the crop box, then rotated clockwise by `rotation` quarter turns.
+   */
+  private getDisplayTransform(
+    rotation: number,
+  ): (left: number, top: number, right: number, bottom: number) => PDFiumRect {
+    const rectPtr = this.module.wasmExports.malloc(16);
+    if (rectPtr === 0) {
+      throw new Error("Failed to allocate memory for the page bounding box");
+    }
+    let bbox: { left: number; top: number; right: number; bottom: number };
+    try {
+      if (!this.module._FPDF_GetPageBoundingBox(this.pageIdx, rectPtr)) {
+        throw new Error("Failed to get the page bounding box");
+      }
+      const view = new DataView(this.module.HEAPU8.buffer);
+      bbox = {
+        left: view.getFloat32(rectPtr, true),
+        top: view.getFloat32(rectPtr + 4, true),
+        right: view.getFloat32(rectPtr + 8, true),
+        bottom: view.getFloat32(rectPtr + 12, true),
+      };
+    } finally {
+      this.module.wasmExports.free(rectPtr);
+    }
+
+    const toDisplay = (x: number, y: number): [number, number] => {
+      switch (rotation) {
+        case 1:
+          return [y - bbox.bottom, x - bbox.left];
+        case 2:
+          return [bbox.right - x, y - bbox.bottom];
+        case 3:
+          return [bbox.top - y, bbox.right - x];
+        default:
+          return [x - bbox.left, bbox.top - y];
+      }
+    };
+
+    return (left, top, right, bottom) => {
+      const [x1, y1] = toDisplay(left, top);
+      const [x2, y2] = toDisplay(right, bottom);
+      return {
+        left: Math.min(x1, x2),
+        top: Math.min(y1, y2),
+        right: Math.max(x1, x2),
+        bottom: Math.max(y1, y2),
+      };
+    };
   }
 
   async render(options: PDFiumPageRenderParams = {}): Promise<PDFiumPageRender> {

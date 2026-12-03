@@ -1,4 +1,4 @@
-import type { ColorSpace } from "../page.types.js";
+import type { ColorSpace, PDFiumTextCharOptions } from "../page.types.js";
 
 export type Handle = string;
 
@@ -27,6 +27,7 @@ export type RPCRequest =
   | { id: number; type: "doc.getMetaText"; doc: Handle; tag: string }
   | { id: number; type: "doc.destroy"; doc: Handle }
   | { id: number; type: "page.getText"; page: Handle }
+  | { id: number; type: "page.getTextChars"; page: Handle; options: PDFiumTextCharOptions }
   | { id: number; type: "page.getOriginalSize"; page: Handle }
   | { id: number; type: "page.render"; page: Handle; options: SerializableRenderParams }
   | { id: number; type: "page.close"; page: Handle }

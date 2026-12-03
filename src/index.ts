@@ -13,8 +13,12 @@ export {
 export type { PDFiumImageObjectRender, PDFiumImageObjectRenderParams, PDFiumObjectType } from "./objects.types.js";
 export { PDFiumPage } from "./page.js";
 export type {
+  PDFiumColor,
   PDFiumPageRender,
   PDFiumPageRenderFunction,
   PDFiumPageRenderOptions,
   PDFiumPageSize,
+  PDFiumRect,
+  PDFiumTextChar,
+  PDFiumTextCharOptions,
 } from "./page.types.js";
