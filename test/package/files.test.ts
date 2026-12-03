@@ -9,6 +9,7 @@ test("published files", () => {
     [
       "LICENSE.md",
       "README.md",
+      "THIRD_PARTY_NOTICES.md",
       "dist/document.d.cts",
       "dist/document.d.ts",
       "dist/index.cjs",
