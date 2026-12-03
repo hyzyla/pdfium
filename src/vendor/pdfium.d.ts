@@ -5,11 +5,19 @@ export declare type PDFium = {
   _FPDF_DestroyLibrary: () => void;
   _FPDF_GetPageCount: (documentIdx: number) => number;
   _FPDF_GetMetaText: (documentIdx: number, tag: number, buffer: number, length: number) => number;
+  // -1 when the document has no security handler, which means it isn't encrypted
+  _FPDF_GetSecurityHandlerRevision: (documentIdx: number) => number;
   _FPDF_LoadPage: (documentIdx: number, pageIndex: number) => number;
   _FPDF_GetPageWidth: (page: number) => number;
   _FPDF_GetPageHeight: (page: number) => number;
   _FPDFPage_CountObjects: (page: number) => number;
   _FPDFPage_GetObject: (page: number, i: number) => number;
+  // Writes four floats: left, bottom, right, top
+  _FPDFPageObj_GetBounds: (object: number, left: number, bottom: number, right: number, top: number) => number;
+  // Writes an FS_MATRIX: six floats, a b c d e f
+  _FPDFPageObj_GetMatrix: (object: number, matrix: number) => number;
+  _FPDFFormObj_CountObjects: (formObject: number) => number;
+  _FPDFFormObj_GetObject: (formObject: number, index: number) => number;
   _FPDFPageObj_GetType: (objectIdx: number) => number;
   _FPDFImageObj_GetBitmap: (objectIdx: number) => number;
   _FPDFImageObj_GetImageDataRaw: (objectIdx: number, buffer: number, lenght: number) => number;
@@ -37,6 +45,11 @@ export declare type PDFium = {
   _FPDFText_CountChars: (textPage: number) => number;
   _FPDFText_GetText: (textPage: number, startIndex: number, count: number, buffer: number) => number;
   _FPDFTextObj_GetText: (textObject: number, textPage: number, buffer: number, length: number) => number;
+  _FPDFTextObj_GetFont: (textObject: number) => number;
+  _FPDFFont_GetBaseFontName: (font: number, buffer: number, length: number) => number;
+  _FPDFFont_GetFamilyName: (font: number, buffer: number, length: number) => number;
+  _FPDFFont_GetIsEmbedded: (font: number) => number;
+  _FPDFFont_GetWeight: (font: number) => number;
   _FPDFText_GetUnicode: (textPage: number, index: number) => number;
   _FPDFText_IsGenerated: (textPage: number, index: number) => number;
   // Writes four doubles: left, right, bottom, top

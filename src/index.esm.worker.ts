@@ -1,5 +1,6 @@
 import { PDFiumWorkerClientBase, spawnWorkerChannel } from "./worker/client-base.js";
 
+export { PDFiumError, type PDFiumErrorCode } from "./errors.js";
 export {
   PDFiumWorkerDocument,
   PDFiumWorkerPage,

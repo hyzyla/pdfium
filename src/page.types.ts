@@ -56,6 +56,11 @@ export type PDFiumRect = {
 };
 
 /**
+ * Turns a rectangle in PDF page space into a `PDFiumRect` on the page as rendered.
+ */
+export type PDFiumDisplayTransform = (left: number, top: number, right: number, bottom: number) => PDFiumRect;
+
+/**
  * Color channels from 0 to 255.
  */
 export type PDFiumColor = {

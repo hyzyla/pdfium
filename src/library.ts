@@ -1,5 +1,6 @@
 import { FPDFErrorCode } from "./constants.js";
 import { PDFiumDocument } from "./document.js";
+import { PDFiumError } from "./errors.js";
 import { stringToCString } from "./utils.js";
 import type * as t from "./vendor/pdfium.js";
 
@@ -122,19 +123,19 @@ export class PDFiumLibrary {
 
       switch (lastError) {
         case FPDFErrorCode.UNKNOWN:
-          throw new Error("Unknown error");
+          throw new PDFiumError("UNKNOWN", "Unknown error");
         case FPDFErrorCode.FILE:
-          throw new Error("File not found or could not be opened");
+          throw new PDFiumError("FILE", "File not found or could not be opened");
         case FPDFErrorCode.FORMAT:
-          throw new Error("File not in PDF format or corrupted");
+          throw new PDFiumError("FORMAT", "File not in PDF format or corrupted");
         case FPDFErrorCode.PASSWORD:
-          throw new Error("Password required or incorrect password");
+          throw new PDFiumError("PASSWORD", "Password required or incorrect password");
         case FPDFErrorCode.SECURITY:
-          throw new Error("Unsupported security scheme");
+          throw new PDFiumError("SECURITY", "Unsupported security scheme");
         case FPDFErrorCode.PAGE:
-          throw new Error("Page not found or content error");
+          throw new PDFiumError("PAGE", "Page not found or content error");
         default:
-          throw new Error(`PDF Loading = ${lastError}`);
+          throw new PDFiumError("UNKNOWN", `PDF Loading = ${lastError}`);
       }
     }
 

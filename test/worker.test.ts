@@ -2,7 +2,8 @@ import { promises as fs } from "node:fs";
 
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
-import { PDFiumLibrary } from "../src/index.esm";
+import { PDFiumError, PDFiumLibrary } from "../src/index.esm";
+import { WorkerChannel } from "../src/worker/client-base";
 import { WorkerDispatcher } from "../src/worker/dispatcher";
 import type { GetPageResult, LoadDocumentResult, RenderResult } from "../src/worker/protocol";
 
@@ -135,5 +136,48 @@ describe("WorkerDispatcher", () => {
     await expect(dispatcher.dispatch({ id: id++, type: "page.getText", page: "p_999" })).rejects.toThrow(
       /Unknown page handle/,
     );
+  });
+});
+
+describe("WorkerDispatcher errors", () => {
+  test("throws PDFiumError with a code and reports encryption", async () => {
+    const wasmBinary = await fs.readFile("./src/vendor/pdfium.wasm");
+    const dispatcher = new WorkerDispatcher(() =>
+      PDFiumLibrary.init({ wasmBinary: wasmBinary.buffer.slice(0) as ArrayBuffer }),
+    );
+    try {
+      const encrypted = await fs.readFile("./test/data/test_1_pass_12345678.pdf");
+      await expect(dispatcher.dispatch({ id: 1, type: "loadDocument", bytes: encrypted })).rejects.toMatchObject({
+        code: "PASSWORD",
+      });
+
+      const loaded = await dispatcher.dispatch({ id: 2, type: "loadDocument", bytes: encrypted, password: "12345678" });
+      const doc = (loaded.value as LoadDocumentResult).doc;
+      expect((await dispatcher.dispatch({ id: 3, type: "doc.isEncrypted", doc })).value).toBe(true);
+    } finally {
+      await dispatcher.dispatch({ id: 4, type: "destroy" });
+    }
+  });
+});
+
+describe("WorkerChannel", () => {
+  test("rebuilds PDFiumError from an error response", async () => {
+    // Answers every request with a password error, the way the worker reports a PDFiumError
+    class FakeWorker extends EventTarget {
+      postMessage(message: { id: number }) {
+        const data = {
+          id: message.id,
+          type: "error",
+          message: "Password required or incorrect password",
+          code: "PASSWORD",
+        };
+        queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data })));
+      }
+      terminate() {}
+    }
+    const channel = new WorkerChannel(new FakeWorker() as unknown as Worker, null);
+    const error = await channel.call({ type: "loadDocument", bytes: new Uint8Array() }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PDFiumError);
+    expect(error).toMatchObject({ code: "PASSWORD", message: "Password required or incorrect password" });
   });
 });

@@ -94,6 +94,15 @@ export class PDFiumDocument {
   }
 
   /**
+   * Whether the document is encrypted. Documents that need a password to open throw a `PDFiumError`
+   * with code `PASSWORD` instead, so this is mostly true for documents that open without one but
+   * restrict printing, copying or editing.
+   */
+  isEncrypted(): boolean {
+    return this.module._FPDF_GetSecurityHandlerRevision(this.documentIdx) !== -1;
+  }
+
+  /**
    * Get a metadata string from the document's Info dictionary, such as "Title",
    * "Author", "Subject", "Keywords", "Creator" or "Producer".
    * "CreationDate" and "ModDate" return the raw PDF date string, for example

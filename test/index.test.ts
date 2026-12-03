@@ -5,9 +5,16 @@ import { type MatchImageSnapshotOptions, toMatchImageSnapshot } from "jest-image
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { type PDFiumDocument, PDFiumLibrary, PDFiumPage, type PDFiumPageRenderOptions } from "../src/index.esm";
+import {
+  type PDFiumDocument,
+  PDFiumError,
+  PDFiumLibrary,
+  PDFiumPage,
+  type PDFiumPageRenderOptions,
+} from "../src/index.esm";
 import { PDFiumLibrary as PDFiumLibraryBase } from "../src/library";
 import type { PDFiumImageObject } from "../src/objects";
+import { buildPdf } from "./helpers";
 
 expect.extend({ toMatchImageSnapshot });
 
@@ -343,6 +350,34 @@ describe("PDFium", () => {
       const document = await library.loadDocument(buff, password);
       document.destroy();
     });
+
+    test("should give load errors a code", async () => {
+      const encrypted = await fs.readFile("test/data/test_1_pass_12345678.pdf");
+      const error = await library.loadDocument(encrypted).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(PDFiumError);
+      expect(error).toMatchObject({
+        name: "PDFiumError",
+        code: "PASSWORD",
+        message: "Password required or incorrect password",
+      });
+
+      const wrongPassword = await library.loadDocument(encrypted, "wrong").catch((e: unknown) => e);
+      expect(wrongPassword).toMatchObject({ code: "PASSWORD" });
+
+      const notPdf = await fs.readFile("test/data/test_5.txt");
+      expect(await library.loadDocument(notPdf).catch((e: unknown) => e)).toMatchObject({ code: "FORMAT" });
+    });
+
+    test("should tell whether a document is encrypted", async () => {
+      const buff = await fs.readFile("test/data/test_1_pass_12345678.pdf");
+      const encrypted = await library.loadDocument(buff, "12345678");
+      expect(encrypted.isEncrypted()).toBe(true);
+      encrypted.destroy();
+
+      await loadDocument("test_1.pdf", async (document) => {
+        expect(document.isEncrypted()).toBe(false);
+      });
+    });
   });
 
   describe("PDFiumImageObject", () => {
@@ -501,6 +536,28 @@ describe("PDFium", () => {
         page.close();
         expect(() => objects[0].getText()).toThrow("Page is closed");
       });
+    });
+
+    test("should get the font of a text object", async () => {
+      await loadDocument("test_7_with_form.pdf", async (document) => {
+        const page = document.getPage(0);
+        const [title] = [...page.objects()].filter((object) => object.type === "text");
+        expect(title.getFont()).toEqual({ name: "Arial-BoldMT", familyName: "Arial", isEmbedded: true, weight: 400 });
+
+        page.close();
+        expect(() => title.getFont()).toThrow("Page is closed");
+      });
+
+      // A standard font that isn't embedded, and has no font descriptor with a weight
+      const document = await library.loadDocument(buildPdf({ content: "BT /F1 24 Tf 100 700 Td (Hi) Tj ET" }));
+      const [text] = [...document.getPage(0).objects()];
+      expect(text.type === "text" && text.getFont()).toEqual({
+        name: "Helvetica",
+        familyName: null,
+        isEmbedded: false,
+        weight: null,
+      });
+      document.destroy();
     });
 
     test("raw data of a DCTDecode image is the JPEG file", async () => {

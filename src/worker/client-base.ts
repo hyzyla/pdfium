@@ -1,3 +1,4 @@
+import { PDFiumError } from "../errors.js";
 import type { PDFiumTextChar, PDFiumTextCharOptions } from "../page.types.js";
 import type {
   GetOriginalSizeResult,
@@ -35,7 +36,7 @@ export class WorkerChannel {
       if (res.type === "ok") {
         entry.resolve(res.value);
       } else {
-        const error = new Error(res.message);
+        const error = res.code ? new PDFiumError(res.code, res.message) : new Error(res.message);
         if (res.stack) error.stack = res.stack;
         entry.reject(error);
       }
@@ -127,6 +128,10 @@ export class PDFiumWorkerDocument {
       pageIndex,
     });
     return new PDFiumWorkerPage(this.channel, result.page, result.pageIndex);
+  }
+
+  isEncrypted(): Promise<boolean> {
+    return this.channel.call<boolean>({ type: "doc.isEncrypted", doc: this.handle });
   }
 
   getMetaText(tag: string): Promise<string | null> {

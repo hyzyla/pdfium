@@ -92,6 +92,9 @@ export class WorkerDispatcher {
         this.pagesByDoc.get(req.doc)?.add(handle);
         return { value: { page: handle, pageIndex: req.pageIndex } satisfies GetPageResult, transfer: [] };
       }
+      case "doc.isEncrypted": {
+        return { value: this.getDoc(req.doc).isEncrypted(), transfer: [] };
+      }
       case "doc.getMetaText": {
         return { value: this.getDoc(req.doc).getMetaText(req.tag), transfer: [] };
       }

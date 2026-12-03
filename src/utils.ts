@@ -39,3 +39,30 @@ export function stringToCString(module: t.PDFium, str: string): number {
 
   return passwordPtr;
 }
+
+/**
+ * Reads a string from a PDFium function that fills a buffer with a null-terminated string. PDFium
+ * returns the size it needs in bytes when called without a buffer, so call it twice. Returns null
+ * when the string is empty.
+ */
+export function readPDFiumString(
+  module: t.PDFium,
+  read: (buffer: number, length: number) => number,
+  encoding: "utf-8" | "utf-16le" = "utf-8",
+): string | null {
+  const terminatorSize = encoding === "utf-16le" ? 2 : 1;
+  const size = read(0, 0);
+  if (size <= terminatorSize) {
+    return null;
+  }
+  const ptr = module.wasmExports.malloc(size);
+  if (ptr === 0) {
+    throw new Error("Failed to allocate memory for a string");
+  }
+  try {
+    read(ptr, size);
+    return new TextDecoder(encoding).decode(module.HEAPU8.subarray(ptr, ptr + size - terminatorSize));
+  } finally {
+    module.wasmExports.free(ptr);
+  }
+}

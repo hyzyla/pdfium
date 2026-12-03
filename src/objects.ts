@@ -1,11 +1,13 @@
 import { BYTES_PER_PIXEL, FPDFBitmap, FPDFPageObjectType } from "./constants.js";
 import type {
+  PDFiumFont,
   PDFiumImageObjectRaw,
   PDFiumImageObjectRender,
   PDFiumImageObjectRenderParams,
   PDFiumObjectType,
 } from "./objects.types.js";
-import { convertBitmapToImage, readUInt16LE } from "./utils.js";
+import type { PDFiumDisplayTransform, PDFiumRect } from "./page.types.js";
+import { convertBitmapToImage, readPDFiumString, readUInt16LE } from "./utils.js";
 import type * as t from "./vendor/pdfium.js";
 
 type PDFiumObjectOptions = {
@@ -15,7 +17,30 @@ type PDFiumObjectOptions = {
   pageIdx: number;
   // Returns the page's text page, loading it on first use
   loadTextPage: () => number;
+  // Throws when the page has been closed, since its objects are freed with it
+  ensurePageOpen: () => void;
+  getDisplayTransform: () => PDFiumDisplayTransform;
+  // Maps the object's coordinates to page space. Set for objects inside form objects, whose
+  // coordinates are relative to the form.
+  matrix?: Matrix;
 };
+
+// A PDF transformation matrix [a b c d e f], which maps (x, y) to (a*x + c*y + e, b*x + d*y + f)
+type Matrix = [number, number, number, number, number, number];
+
+// Applies `first`, then `second`
+function multiplyMatrices(first: Matrix, second: Matrix): Matrix {
+  const [a1, b1, c1, d1, e1, f1] = first;
+  const [a2, b2, c2, d2, e2, f2] = second;
+  return [
+    a1 * a2 + b1 * c2,
+    a1 * b2 + b1 * d2,
+    c1 * a2 + d1 * c2,
+    c1 * b2 + d1 * d2,
+    e1 * a2 + f1 * c2 + e2,
+    e1 * b2 + f1 * d2 + f2,
+  ];
+}
 
 export abstract class PDFiumObjectBase {
   public abstract readonly type: PDFiumObjectType;
@@ -24,12 +49,57 @@ export abstract class PDFiumObjectBase {
   protected readonly documentIdx: number;
   protected readonly pageIdx: number;
   protected readonly objectIdx: number;
+  protected readonly ensurePageOpen: () => void;
+  protected readonly options: PDFiumObjectOptions;
 
   constructor(options: PDFiumObjectOptions) {
     this.module = options.module;
     this.objectIdx = options.objectIdx;
     this.documentIdx = options.documentIdx;
     this.pageIdx = options.pageIdx;
+    this.ensurePageOpen = options.ensurePageOpen;
+    this.options = options;
+  }
+
+  /**
+   * Get the box the object covers on the page, in points from the top-left corner of the page as
+   * `page.render()` draws it, the same coordinates as `page.getTextChars()`. For a rotated or skewed
+   * object it's the smallest upright box around it.
+   */
+  getBounds(): PDFiumRect {
+    this.ensurePageOpen();
+    const ptr = this.module.wasmExports.malloc(16);
+    if (ptr === 0) {
+      throw new Error("Failed to allocate memory for the object bounds");
+    }
+    let corners: [number, number][];
+    try {
+      if (!this.module._FPDFPageObj_GetBounds(this.objectIdx, ptr, ptr + 4, ptr + 8, ptr + 12)) {
+        throw new Error("Failed to get the object bounds");
+      }
+      const view = new DataView(this.module.HEAPU8.buffer);
+      const left = view.getFloat32(ptr, true);
+      const bottom = view.getFloat32(ptr + 4, true);
+      const right = view.getFloat32(ptr + 8, true);
+      const top = view.getFloat32(ptr + 12, true);
+      corners = [
+        [left, bottom],
+        [right, bottom],
+        [left, top],
+        [right, top],
+      ];
+    } finally {
+      this.module.wasmExports.free(ptr);
+    }
+
+    const { matrix } = this.options;
+    if (matrix) {
+      const [a, b, c, d, e, f] = matrix;
+      corners = corners.map(([x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+    }
+    const xs = corners.map(([x]) => x);
+    const ys = corners.map(([, y]) => y);
+    return this.options.getDisplayTransform()(Math.min(...xs), Math.max(...ys), Math.max(...xs), Math.min(...ys));
   }
 
   static create(options: PDFiumObjectOptions): PDFiumObject {
@@ -80,6 +150,32 @@ export class PDFiumTextObject extends PDFiumObjectBase {
       this.module.wasmExports.free(ptr);
     }
   }
+
+  /**
+   * Get the font this text object is drawn with.
+   */
+  getFont(): PDFiumFont {
+    this.ensurePageOpen();
+    const font = this.module._FPDFTextObj_GetFont(this.objectIdx);
+    if (!font) {
+      throw new Error("Failed to get the font of the text object");
+    }
+    const weight = this.module._FPDFFont_GetWeight(font);
+    const isEmbedded = this.module._FPDFFont_GetIsEmbedded(font) === 1;
+    return {
+      name:
+        readPDFiumString(this.module, (buffer, length) =>
+          this.module._FPDFFont_GetBaseFontName(font, buffer, length),
+        ) ?? "",
+      // For a font that isn't embedded, PDFium reports the family of the font it substitutes
+      familyName: isEmbedded
+        ? readPDFiumString(this.module, (buffer, length) => this.module._FPDFFont_GetFamilyName(font, buffer, length))
+        : null,
+      isEmbedded,
+      // Standard fonts without a font descriptor report 0
+      weight: weight > 0 ? weight : null,
+    };
+  }
 }
 
 export class PDFiumPathObject extends PDFiumObjectBase {
@@ -107,6 +203,7 @@ export class PDFiumImageObject extends PDFiumObjectBase {
    * Return the raw uncompressed image data.
    */
   async getImageDataRaw(): Promise<PDFiumImageObjectRaw> {
+    this.ensurePageOpen();
     const bufferSize = this.module._FPDFImageObj_GetImageDataRaw(this.objectIdx, 0, 0);
     if (!bufferSize) {
       throw new Error("Failed to get bitmap from image object.");
@@ -169,6 +266,7 @@ export class PDFiumImageObject extends PDFiumObjectBase {
       render: "bitmap",
     },
   ): Promise<PDFiumImageObjectRender> {
+    this.ensurePageOpen();
     // The caller owns this bitmap and has to destroy it, which also frees its buffer
     const bitmapIdx = this.module._FPDFImageObj_GetBitmap(this.objectIdx);
     if (!bitmapIdx) {
@@ -289,6 +387,56 @@ export class PDFiumShadingObject extends PDFiumObjectBase {
 
 export class PDFiumFormObject extends PDFiumObjectBase {
   type = "form" as const;
+
+  /**
+   * Get the number of objects directly inside this form object.
+   */
+  getObjectCount(): number {
+    this.ensurePageOpen();
+    return this.module._FPDFFormObj_CountObjects(this.objectIdx);
+  }
+
+  /**
+   * Get an object inside this form object by its index. The index is zero-based. It can be a form
+   * object too, with objects of its own.
+   */
+  getObject(index: number): PDFiumObject {
+    this.ensurePageOpen();
+    const objectIdx = this.module._FPDFFormObj_GetObject(this.objectIdx, index);
+    if (!objectIdx) {
+      throw new Error(`No object at index ${index} in the form object`);
+    }
+    return PDFiumObjectBase.create({ ...this.options, objectIdx, matrix: this.getChildMatrix() });
+  }
+
+  /**
+   * Iterate over the objects directly inside this form object.
+   */
+  *objects(): Generator<PDFiumObject> {
+    const count = this.getObjectCount();
+    for (let i = 0; i < count; i++) {
+      yield this.getObject(i);
+    }
+  }
+
+  // Objects inside a form report coordinates relative to the form, before the form object's own
+  // matrix. Apply that matrix, then whatever maps this form object to the page.
+  private getChildMatrix(): Matrix {
+    const ptr = this.module.wasmExports.malloc(24);
+    if (ptr === 0) {
+      throw new Error("Failed to allocate memory for the form matrix");
+    }
+    try {
+      if (!this.module._FPDFPageObj_GetMatrix(this.objectIdx, ptr)) {
+        throw new Error("Failed to get the form object matrix");
+      }
+      const view = new DataView(this.module.HEAPU8.buffer);
+      const own = [0, 4, 8, 12, 16, 20].map((offset) => view.getFloat32(ptr + offset, true)) as Matrix;
+      return this.options.matrix ? multiplyMatrices(own, this.options.matrix) : own;
+    } finally {
+      this.module.wasmExports.free(ptr);
+    }
+  }
 }
 
 export type PDFiumObject =

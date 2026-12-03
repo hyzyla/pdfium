@@ -3,10 +3,10 @@ import { DEFAULT_PAGE_RENDER_OPTIONS } from "./default.options.js";
 import type { PDFiumDocument } from "./document.js";
 import { type PDFiumObject, PDFiumObjectBase } from "./objects.js";
 import type {
+  PDFiumDisplayTransform,
   PDFiumPageRender,
   PDFiumPageRenderOptionsValidated,
   PDFiumPageRenderParams,
-  PDFiumRect,
   PDFiumTextChar,
   PDFiumTextCharOptions,
 } from "./page.types.js";
@@ -24,6 +24,8 @@ export class PDFiumPage {
   // Loaded on first use by text objects and kept until the page is closed, since loading it takes
   // about as long as extracting the text of the whole page
   private textPage: number | null = null;
+  // Computed on first use, since the crop box and rotation don't change
+  private displayTransform: PDFiumDisplayTransform | null = null;
   readonly number: number; // zero based index of the page
 
   constructor(options: {
@@ -167,7 +169,7 @@ export class PDFiumPage {
     }
 
     const rotation = this.module._FPDFPage_GetRotation(this.pageIdx);
-    const toDisplayRect = this.getDisplayTransform(rotation);
+    const toDisplayRect = this.getDisplayTransform();
 
     // Out-parameters: four doubles for the tight box, then four floats or uint32s
     let scratchPtr = 0;
@@ -269,11 +271,15 @@ export class PDFiumPage {
   /**
    * Returns a function that turns a rectangle in PDF page space (origin at the bottom-left, before
    * rotation) into the top-left coordinates of the page as rendered, the same way PDFium places the
-   * page when it renders: relative to the crop box, then rotated clockwise by `rotation` quarter turns.
+   * page when it renders: relative to the crop box, then rotated clockwise by the page's rotation.
    */
-  private getDisplayTransform(
-    rotation: number,
-  ): (left: number, top: number, right: number, bottom: number) => PDFiumRect {
+  private getDisplayTransform(): PDFiumDisplayTransform {
+    this.ensureOpen();
+    if (this.displayTransform !== null) {
+      return this.displayTransform;
+    }
+    // Quarter turns clockwise
+    const rotation = this.module._FPDFPage_GetRotation(this.pageIdx);
     const rectPtr = this.module.wasmExports.malloc(16);
     if (rectPtr === 0) {
       throw new Error("Failed to allocate memory for the page bounding box");
@@ -307,7 +313,7 @@ export class PDFiumPage {
       }
     };
 
-    return (left, top, right, bottom) => {
+    this.displayTransform = (left, top, right, bottom) => {
       const [x1, y1] = toDisplay(left, top);
       const [x2, y2] = toDisplay(right, bottom);
       return {
@@ -317,6 +323,7 @@ export class PDFiumPage {
         bottom: Math.max(y1, y2),
       };
     };
+    return this.displayTransform;
   }
 
   async render(options: PDFiumPageRenderParams = {}): Promise<PDFiumPageRender> {
@@ -442,6 +449,8 @@ export class PDFiumPage {
       documentIdx: this.documentIdx,
       pageIdx: this.pageIdx,
       loadTextPage: () => this.loadTextPage(),
+      ensurePageOpen: () => this.ensureOpen(),
+      getDisplayTransform: () => this.getDisplayTransform(),
     });
   }
 

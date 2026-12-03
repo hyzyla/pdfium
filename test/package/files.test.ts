@@ -12,6 +12,8 @@ test("published files", () => {
       "THIRD_PARTY_NOTICES.md",
       "dist/document.d.cts",
       "dist/document.d.ts",
+      "dist/errors.d.cts",
+      "dist/errors.d.ts",
       "dist/index.cjs",
       "dist/index.cjs.d.cts",
       "dist/index.d.cts",

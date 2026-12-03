@@ -1,3 +1,4 @@
+import type { PDFiumErrorCode } from "../errors.js";
 import type { ColorSpace, PDFiumTextCharOptions } from "../page.types.js";
 
 export type Handle = string;
@@ -25,6 +26,7 @@ export type RPCRequest =
   | { id: number; type: "doc.getPageCount"; doc: Handle }
   | { id: number; type: "doc.getPage"; doc: Handle; pageIndex: number }
   | { id: number; type: "doc.getMetaText"; doc: Handle; tag: string }
+  | { id: number; type: "doc.isEncrypted"; doc: Handle }
   | { id: number; type: "doc.destroy"; doc: Handle }
   | { id: number; type: "page.getText"; page: Handle }
   | { id: number; type: "page.getTextChars"; page: Handle; options: PDFiumTextCharOptions }
@@ -35,7 +37,7 @@ export type RPCRequest =
 
 export type RPCResponse =
   | { id: number; type: "ok"; value: unknown }
-  | { id: number; type: "error"; message: string; stack?: string };
+  | { id: number; type: "error"; message: string; stack?: string; code?: PDFiumErrorCode };
 
 export type LoadDocumentResult = { doc: Handle };
 export type GetPageResult = { page: Handle; pageIndex: number };

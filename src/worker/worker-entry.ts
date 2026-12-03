@@ -1,3 +1,4 @@
+import { PDFiumError } from "../errors.js";
 import { PDFiumLibrary } from "../library.js";
 import PDFiumModule from "../vendor/pdfium.esm.js";
 import { WorkerDispatcher } from "./dispatcher.js";
@@ -75,7 +76,8 @@ self.addEventListener("message", async (event: MessageEvent<RPCRequest>) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : undefined;
-    const response: RPCResponse = { id: req.id, type: "error", message, stack };
+    const code = err instanceof PDFiumError ? err.code : undefined;
+    const response: RPCResponse = { id: req.id, type: "error", message, stack, code };
     (self as unknown as Worker).postMessage(response);
   }
 });
