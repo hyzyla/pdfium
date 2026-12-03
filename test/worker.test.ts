@@ -56,6 +56,19 @@ describe("WorkerDispatcher", () => {
     expect(dispatcher.livePageCount()).toBe(1);
   });
 
+  test("reads document metadata", async () => {
+    const bytes = await fs.readFile("./test/data/test_7_with_form.pdf");
+    const docHandle = (
+      (await dispatcher.dispatch({ id: id++, type: "loadDocument", bytes })).value as LoadDocumentResult
+    ).doc;
+
+    const title = await dispatcher.dispatch({ id: id++, type: "doc.getMetaText", doc: docHandle, tag: "Title" });
+    expect(title.value).toBe("PDF Form Example");
+
+    const author = await dispatcher.dispatch({ id: id++, type: "doc.getMetaText", doc: docHandle, tag: "Author" });
+    expect(author.value).toBeNull();
+  });
+
   test("renders a page and marks the buffer as transferable", async () => {
     const bytes = await fs.readFile("./test/data/test_1.pdf");
     const docHandle = (

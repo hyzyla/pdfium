@@ -96,6 +96,8 @@ export class PDFiumDocument {
   /**
    * Get a metadata string from the document's Info dictionary, such as "Title",
    * "Author", "Subject", "Keywords", "Creator" or "Producer".
+   * "CreationDate" and "ModDate" return the raw PDF date string, for example
+   * "D:20240102030405Z".
    * Returns null when the tag is absent or empty.
    */
   getMetaText(tag: string): string | null {
