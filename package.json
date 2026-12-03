@@ -1,6 +1,6 @@
 {
   "name": "@hyzyla/pdfium",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Universal wrapper for PDFium",
   "license": "MIT",
   "author": "Yevhenii Hyzyla",
