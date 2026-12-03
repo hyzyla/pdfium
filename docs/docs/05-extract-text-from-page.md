@@ -52,6 +52,15 @@ for (const object of page.objects()) {
 
 The first `getText` call on a text object loads the page's text data. It stays in memory until you close the page with `page.close()` or destroy the document.
 
+`getFont` returns the font a text object is drawn with:
+
+```ts
+object.getFont();
+// { name: "ArialMT", familyName: "Arial", isEmbedded: true, weight: 400 }
+```
+
+When `isEmbedded` is false, the font isn't stored in the PDF, so viewers draw the text with a similar font they have and it can look different from what the author saw. For such fonts `familyName` is `null`.
+
 ## Character positions
 
 `page.getTextChars()` returns every character on the page with its position. Use it to highlight search results, draw over a rendered page or find the text to redact.

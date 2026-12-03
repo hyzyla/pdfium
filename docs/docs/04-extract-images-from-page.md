@@ -27,6 +27,8 @@ for (const page of document.pages()) {
 }
 ```
 
+`page.objects()` only lists the objects at the top level of the page. To find images inside form objects, which some PDF tools use to group content, walk into those forms as shown in [Page objects](./08-page-objects.md).
+
 ## Reduce image size of extracted images
 
 When images are extracted from the PDF page objects, they are rendered without any compression by default. You can use sharp and custom render function to compress the extracted images and reduce their size.

@@ -10,6 +10,22 @@ const document = await library.loadDocument(buff);
 document.destroy();
 ```
 
+Pass the password as the second argument for an encrypted document. When PDFium can't load a document, `loadDocument` throws a `PDFiumError` whose `code` says why:
+
+```typescript
+import { PDFiumError } from "@hyzyla/pdfium";
+
+try {
+  const document = await library.loadDocument(buff, password);
+} catch (error) {
+  if (error instanceof PDFiumError && error.code === "PASSWORD") {
+    // ask for the password, or a different one
+  }
+}
+```
+
+The codes are `PASSWORD` (password missing or wrong), `FORMAT` (not a PDF, or corrupted), `SECURITY` (unsupported encryption), `FILE`, `PAGE` and `UNKNOWN`. Some encrypted documents open without a password but restrict printing or copying. `document.isEncrypted()` tells you whether a document you loaded is encrypted.
+
 ## Render PDF page
 
 Before rendering a PDF page, you need to get it from the document. You can do this by calling `getPage` method of the document instance. First argument is the page number (starting from 0).
